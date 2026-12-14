@@ -68,6 +68,11 @@ module.exports = async (req, res) => {
       const payload = JSON.stringify({ updatedAt: new Date().toISOString(), items, subjects });
       if (Buffer.byteLength(payload) > MAX_BYTES) return res.status(413).json({ error: 'too_large' });
       await redis(['SET', KEY, payload]);
+      // Atlas' built-in evaluations and subjects, for the MCP server.
+      if (body.model && Array.isArray(body.model.subjects)) {
+        const model = JSON.stringify({ updatedAt: new Date().toISOString(), subjects: body.model.subjects.slice(0, 60), evaluations: body.model.evaluations || {}, slotDates: body.model.slotDates || {} });
+        if (Buffer.byteLength(model) <= 400 * 1024) await redis(['SET', 'atlas:model', model]);
+      }
       return res.status(200).json({ ok: true, count: items.length });
     }
     if (req.method === 'POST') {

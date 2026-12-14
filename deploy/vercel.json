@@ -36,6 +36,10 @@
     {
       "source": "/api/semana",
       "destination": "/api/agenda"
+    },
+    {
+      "source": "/mcp/:k",
+      "destination": "/api/mcp?k=:k"
     }
   ]
 }

@@ -29,7 +29,13 @@
     if (typeof syncKey === 'undefined' || !syncKey) return;
     let subjects = [];
     try { subjects = SUBJECTS.map(s => ({ id: s.id, short: s.short || '', name: s.name || '', color: colorOf(s.id) })); } catch (e) {}
-    const body = JSON.stringify({ items: build(), subjects }), sig = body + iso(new Date());
+    // The model the MCP server needs to read and edit evaluations like Atlas does.
+    let model = null;
+    try {
+      model = { subjects: SUBJECTS.map(s => ({ id: s.id, name: s.name || '', short: s.short || '', q: s.q || null, ects: s.ects || null, custom: !!s.custom })),
+        evaluations: Object.fromEntries(SUBJECTS.map(s => [s.id, OFFICIAL_EVALUATIONS[s.id] || null])), slotDates: typeof OFFICIAL_SLOT_DATES === 'object' ? OFFICIAL_SLOT_DATES : {} };
+    } catch (e) {}
+    const body = JSON.stringify({ items: build(), subjects, model }), sig = body + iso(new Date());
     if (sig === last) return;
     try {
       const r = await fetch('/api/agenda', { method: 'PUT', headers: { 'x-sync-key': syncKey, 'Content-Type': 'application/json' }, body });
