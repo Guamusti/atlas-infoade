@@ -32,6 +32,10 @@
     {
       "source": "/ssoo",
       "destination": "/"
+    },
+    {
+      "source": "/api/semana",
+      "destination": "/api/agenda"
     }
   ]
 }
