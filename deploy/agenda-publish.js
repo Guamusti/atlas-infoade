@@ -27,7 +27,9 @@
 
   async function publish() {
     if (typeof syncKey === 'undefined' || !syncKey) return;
-    const body = JSON.stringify({ items: build() }), sig = body + iso(new Date());
+    let subjects = [];
+    try { subjects = SUBJECTS.map(s => ({ id: s.id, short: s.short || '', name: s.name || '', color: colorOf(s.id) })); } catch (e) {}
+    const body = JSON.stringify({ items: build(), subjects }), sig = body + iso(new Date());
     if (sig === last) return;
     try {
       const r = await fetch('/api/agenda', { method: 'PUT', headers: { 'x-sync-key': syncKey, 'Content-Type': 'application/json' }, body });
