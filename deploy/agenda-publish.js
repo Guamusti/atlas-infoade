@@ -5,15 +5,16 @@
   let last = '', timer = null;
   const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
+  const colorOf = sid => { try { const s = SUBJECTS.find(x => x.id === sid), c = s ? subjectColor(s) : ''; return /^#[0-9a-f]{6}$/i.test(c) ? c : ''; } catch (e) { return ''; } };
   function build() {
     const now = Date.now(), from = iso(new Date(now - 86400000)), to = iso(new Date(now + 60 * 86400000));
     const inRange = d => d && d >= from && d <= to, items = [];
     try {
-      for (const e of getEvents()) if (inRange(e.date)) items.push({ date: e.date, kind: 'examen', title: e.name, subject: e.subject, short: e.short, conv: e.conv === 'extraordinary' ? 'extraordinaria' : 'ordinaria' });
+      for (const e of getEvents()) if (inRange(e.date)) items.push({ date: e.date, kind: 'examen', title: e.name, subject: e.subject, short: e.short, color: colorOf(e.sid), conv: e.conv === 'extraordinary' ? 'extraordinaria' : 'ordinaria' });
     } catch (e) {}
     for (const t of state.tasks || []) if (!t.completed && inRange(t.due)) {
       const s = SUBJECTS.find(x => x.id === t.subjectId);
-      items.push({ date: t.due, kind: 'entrega', title: t.title, subject: s ? s.name : '', short: s ? s.short : '' });
+      items.push({ date: t.due, kind: 'entrega', title: t.title, subject: s ? s.name : '', short: s ? s.short : '', color: s ? colorOf(s.id) : '' });
     }
     for (const t of state.personalTasks || []) if (!t.done && inRange(t.date)) items.push({ date: t.date, time: t.time || '', kind: 'personal', title: t.title, subject: t.cat || '', short: '' });
     items.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));

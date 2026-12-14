@@ -50,6 +50,7 @@ module.exports = async (req, res) => {
         subject: str(i.subject, 80),
         short: str(i.short, 12),
         conv: str(i.conv, 16),
+        color: /^#[0-9a-fA-F]{6}$/.test(i.color || '') ? i.color : '',
       }));
       const payload = JSON.stringify({ updatedAt: new Date().toISOString(), items });
       if (Buffer.byteLength(payload) > MAX_BYTES) return res.status(413).json({ error: 'too_large' });
