@@ -1,6 +1,7 @@
 // Agenda pública de solo lectura para widgets (exámenes, entregas y tareas personales con fecha).
 // PUT: lo envía Atlas tras sincronizar, solo desde el dispositivo cuyo hash coincide con AGENDA_OWNER_KEY.
 // GET /api/semana (o /api/agenda?dias=N): devuelve lo de hoy a hoy+N-1 (N=7 por defecto), sin clave.
+// POST {id, done}: marca o desmarca una tarea de la agenda publicada, sin clave (cualquiera con la URL y el id puede hacerlo).
 const KEY = 'atlas:agenda:public';
 const MAX_BYTES = 200 * 1024;
 const TZ = 'Europe/Madrid';
@@ -27,7 +28,7 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === 'GET') {
-      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=5');
       const dias = Math.min(31, Math.max(1, parseInt(req.query?.dias, 10) || 7));
       const desde = todayISO(), hasta = addDays(desde, dias - 1);
       const raw = await redis(['GET', KEY]);
@@ -51,13 +52,42 @@ module.exports = async (req, res) => {
         short: str(i.short, 12),
         conv: str(i.conv, 16),
         color: /^#[0-9a-fA-F]{6}$/.test(i.color || '') ? i.color : '',
+        sid: str(i.sid, 40),
+        id: str(i.id, 64),
+        done: !!i.done,
       }));
       const payload = JSON.stringify({ updatedAt: new Date().toISOString(), items });
       if (Buffer.byteLength(payload) > MAX_BYTES) return res.status(413).json({ error: 'too_large' });
       await redis(['SET', KEY, payload]);
       return res.status(200).json({ ok: true, count: items.length });
     }
-    res.setHeader('Allow', 'GET, PUT');
+    if (req.method === 'POST') {
+      // Marcar o desmarcar una tarea desde el widget. Solo vale para tareas que ya están en la agenda publicada.
+      res.setHeader('Cache-Control', 'no-store');
+      const owner = process.env.AGENDA_OWNER_KEY;
+      if (!owner) return res.status(503).json({ error: 'owner_not_configured' });
+      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+      const id = str(body.id, 64), done = !!body.done;
+      if (!id) return res.status(400).json({ error: 'bad_body' });
+      const agendaRaw = await redis(['GET', KEY]);
+      const agenda = agendaRaw ? JSON.parse(agendaRaw) : { items: [] };
+      const item = (agenda.items || []).find(i => i.id === id && (i.kind === 'entrega' || i.kind === 'personal'));
+      if (!item) return res.status(404).json({ error: 'unknown_task' });
+      const stateKey = `atlas:state:${owner}`, raw = await redis(['GET', stateKey]);
+      if (raw == null) return res.status(404).json({ error: 'no_state' });
+      const saved = JSON.parse(raw), st = saved.state || {}, now = new Date().toISOString();
+      const list = item.kind === 'entrega' ? st.tasks : st.personalTasks, task = Array.isArray(list) ? list.find(t => t && t.id === id) : null;
+      if (!task) return res.status(404).json({ error: 'unknown_task' });
+      if (item.kind === 'entrega') task.completed = done; else task.done = done;
+      st.fieldTs = st.fieldTs || {};
+      st.fieldTs[(item.kind === 'entrega' ? 'tasks/' : 'pt/') + id] = now;
+      st.updatedAt = now;
+      await redis(['SET', stateKey, JSON.stringify({ state: st, updatedAt: now })]);
+      item.done = done;
+      await redis(['SET', KEY, JSON.stringify({ ...agenda, updatedAt: now })]);
+      return res.status(200).json({ ok: true, id, done });
+    }
+    res.setHeader('Allow', 'GET, PUT, POST');
     return res.status(405).json({ error: 'method' });
   } catch (e) {
     return res.status(502).json({ error: 'storage_error' });

@@ -1,6 +1,10 @@
 /* Publica en /api/agenda los próximos 60 días (exámenes, entregas y tareas personales con fecha)
    para que un widget los lea en /api/semana. Solo se envía tras sincronizar y solo si cambió algo.
-   El servidor solo acepta el envío desde el código de sincronización configurado en AGENDA_OWNER_KEY. */
+   El servidor solo acepta el envío desde el código de sincronización configurado en AGENDA_OWNER_KEY.
+   Las tareas llevan su id y si están hechas, para que el widget pueda marcarlas (POST /api/agenda).
+   Enlaces directos para el widget:
+     #nueva-tarea?asig=<id>&fecha=AAAA-MM-DD  abre "Nueva tarea" con la asignatura y la fecha puestas
+     #nuevo-examen?fecha=AAAA-MM-DD           coloca un examen en esa fecha (el mismo flujo del calendario) */
 (function () {
   let last = '', timer = null;
   const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -10,13 +14,13 @@
     const now = Date.now(), from = iso(new Date(now - 86400000)), to = iso(new Date(now + 60 * 86400000));
     const inRange = d => d && d >= from && d <= to, items = [];
     try {
-      for (const e of getEvents()) if (inRange(e.date)) items.push({ date: e.date, kind: 'examen', title: e.name, subject: e.subject, short: e.short, color: colorOf(e.sid), conv: e.conv === 'extraordinary' ? 'extraordinaria' : 'ordinaria' });
+      for (const e of getEvents()) if (inRange(e.date)) items.push({ date: e.date, kind: 'examen', title: e.name, subject: e.subject, short: e.short, sid: e.sid, color: colorOf(e.sid), conv: e.conv === 'extraordinary' ? 'extraordinaria' : 'ordinaria' });
     } catch (e) {}
-    for (const t of state.tasks || []) if (!t.completed && inRange(t.due)) {
+    for (const t of state.tasks || []) if (t.id && inRange(t.due)) {
       const s = SUBJECTS.find(x => x.id === t.subjectId);
-      items.push({ date: t.due, kind: 'entrega', title: t.title, subject: s ? s.name : '', short: s ? s.short : '', color: s ? colorOf(s.id) : '' });
+      items.push({ id: t.id, done: !!t.completed, date: t.due, kind: 'entrega', title: t.title, subject: s ? s.name : '', short: s ? s.short : '', sid: s ? s.id : '', color: s ? colorOf(s.id) : '' });
     }
-    for (const t of state.personalTasks || []) if (!t.done && inRange(t.date)) items.push({ date: t.date, time: t.time || '', kind: 'personal', title: t.title, subject: t.cat || '', short: '' });
+    for (const t of state.personalTasks || []) if (t.id && inRange(t.date)) items.push({ id: t.id, done: !!t.done, date: t.date, time: t.time || '', kind: 'personal', title: t.title, subject: t.cat || '', short: '' });
     items.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
     return items;
   }
@@ -36,6 +40,23 @@
     const original = syncNow;
     syncNow = async function (...args) { const r = await original.apply(this, args); schedule(); return r; };
   }
-  window.addEventListener('load', schedule);
+
+  // Enlaces directos desde el widget.
+  function openFromHash() {
+    const m = location.hash.match(/^#(nueva-tarea|nuevo-examen)(?:\?(.*))?$/);
+    if (!m) return;
+    const p = new URLSearchParams(m[2] || ''), fecha = /^\d{4}-\d{2}-\d{2}$/.test(p.get('fecha') || '') ? p.get('fecha') : '', asig = p.get('asig') || '';
+    history.replaceState(null, '', location.pathname + location.search);
+    setTimeout(() => {
+      try {
+        if (m[1] === 'nuevo-examen') { addExamToDate(fecha || iso(new Date())); return; }
+        openTaskModal();
+        if (asig && SUBJECTS.some(s => s.id === asig)) $('#taskSubject').value = asig;
+        if (fecha) $('#taskDue').value = fecha;
+      } catch (e) {}
+    }, 300);
+  }
+  window.addEventListener('hashchange', openFromHash);
+  window.addEventListener('load', () => { schedule(); openFromHash(); });
   window.atlasPublishAgenda = publish;
 })();
