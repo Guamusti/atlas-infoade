@@ -31,6 +31,7 @@ const TOOLS = [
   { name: 'ver_tareas', description: 'Tareas de asignaturas y personales, con su id, fecha y estado.', inputSchema: { type: 'object', properties: { incluir_hechas: { type: 'boolean' } } }, annotations: { readOnlyHint: true } },
   { name: 'crear_tarea', description: 'Crea una tarea de una asignatura (entrega, PL, práctica…) con fecha opcional.', inputSchema: { type: 'object', properties: { asignatura: ASIG, titulo: S, fecha: { ...S, description: 'AAAA-MM-DD' }, notas: S }, required: ['asignatura', 'titulo'] } },
   { name: 'crear_tarea_personal', description: 'Crea una tarea personal (sección Personal de Atlas).', inputSchema: { type: 'object', properties: { titulo: S, fecha: { ...S, description: 'AAAA-MM-DD' }, hora: { ...S, description: 'HH:MM' }, categoria: S, prioridad: { type: 'string', enum: ['alta', 'media', 'baja'] } }, required: ['titulo'] } },
+  { name: 'editar_tarea', description: 'Cambia el título, la fecha (null para quitarla), las notas o la asignatura de una tarea por su id (de ver_tareas). En las personales también la hora.', inputSchema: { type: 'object', properties: { id: S, titulo: S, fecha: { type: ['string', 'null'], description: 'AAAA-MM-DD o null' }, hora: { type: ['string', 'null'], description: 'HH:MM (solo personales)' }, notas: S, asignatura: ASIG }, required: ['id'] } },
   { name: 'completar_tarea', description: 'Marca o desmarca como hecha una tarea (de asignatura o personal) por su id (de ver_tareas).', inputSchema: { type: 'object', properties: { id: S, hecha: { type: 'boolean' } }, required: ['id'] } },
 ];
 
@@ -189,6 +190,21 @@ async function call(name, a = {}) {
       if (!title) throw new Error('Falta el título.'); if (a.fecha && !isDate(a.fecha)) throw new Error('La fecha va como AAAA-MM-DD.'); if (a.hora && !/^\d{2}:\d{2}$/.test(a.hora)) throw new Error('La hora va como HH:MM.');
       const id = crypto.randomUUID(); st.personalTasks.push({ id, title, date: a.fecha || '', time: a.hora || '', cat: String(a.categoria || ''), prio: ['alta', 'media', 'baja'].includes(a.prioridad) ? a.prioridad : 'media', notes: '', done: false, createdAt: new Date().toISOString() }); touch(`pt/${id}`);
       return `Tarea personal creada: ${title}${a.fecha ? ` · ${a.fecha}${a.hora ? ' ' + a.hora : ''}` : ''} (id ${id}).`;
+    });
+    case 'editar_tarea': return db.mutate((st, A, touch) => {
+      const t = st.tasks.find(x => x.id === a.id), p = st.personalTasks.find(x => x.id === a.id), x = t || p;
+      if (!x) throw new Error('No encuentro esa tarea: usa ver_tareas para ver los ids.');
+      if (a.fecha && !isDate(a.fecha)) throw new Error('La fecha va como AAAA-MM-DD.');
+      if (a.hora && !/^\d{2}:\d{2}$/.test(a.hora)) throw new Error('La hora va como HH:MM.');
+      if (a.titulo !== undefined) { const title = String(a.titulo).trim().slice(0, 140); if (!title) throw new Error('El título no puede quedar vacío.'); x.title = title; }
+      if (a.fecha !== undefined) { if (t) t.due = a.fecha || ''; else p.date = a.fecha || ''; }
+      if (a.notas !== undefined) { if (t) t.body = String(a.notas).slice(0, 2000); else p.notes = String(a.notas).slice(0, 2000); }
+      if (a.hora !== undefined && p) p.time = a.hora || '';
+      if (a.asignatura !== undefined && t) t.subjectId = A.find(a.asignatura).id;
+      x.updatedAt = new Date().toISOString();
+      touch(t ? `tasks/${t.id}` : `pt/${p.id}`);
+      const when = t ? t.due : p.date;
+      return `Tarea actualizada: ${t ? ((A.subjects.find(s => s.id === t.subjectId) || {}).short || t.subjectId) + ' · ' : ''}${x.title}${when ? ` · ${when}` : ' · sin fecha'}.`;
     });
     case 'completar_tarea': return db.mutate((st, A, touch) => {
       const done = a.hecha !== false, t = st.tasks.find(x => x.id === a.id), p = st.personalTasks.find(x => x.id === a.id);
