@@ -76,8 +76,12 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === 'GET' && req.query?.tick) {
+      // A tick only sends what is due now and never twice, so it needs no secret: anyone can call it (GitHub Actions does).
+      // A wrong token still fails, and the tick runs at most once a minute.
       const cron = process.env.PUSH_CRON_TOKEN;
-      if (!cron || req.query.k !== cron) return res.status(404).json({ error: 'not_found' });
+      if (req.query.k && req.query.k !== cron) return res.status(404).json({ error: 'not_found' });
+      const minute = new Date().toISOString().slice(0, 16);
+      if ((await redis(['SET', `atlas:push:tick:${minute}`, '1', 'NX', 'EX', '120'])) !== 'OK') return res.status(200).json({ ok: true, skipped: 'already_ran_this_minute' });
       const [raw, modelRaw] = await Promise.all([redis(['GET', `atlas:state:${owner}`]), redis(['GET', 'atlas:model'])]);
       if (!raw || !modelRaw) return res.status(200).json({ ok: true, sent: 0, note: 'no_state' });
       const items = due(JSON.parse(raw).state || {}, JSON.parse(modelRaw));

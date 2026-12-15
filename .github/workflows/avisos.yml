@@ -1,0 +1,25 @@
+# Despierta los avisos push de Atlas (deploy/api/push.js) una vez por minuto.
+# GitHub lanza los workflows programados cada 5 minutos como mucho (a veces con retraso),
+# así que cada ejecución llama al servidor 5 veces, una por minuto.
+# Ojo: GitHub desactiva los workflows programados tras 60 días sin actividad en el repo; si dejan de llegar avisos,
+# reactívalo en la pestaña Actions.
+name: Avisos de Atlas
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: avisos
+  cancel-in-progress: false
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Avisar
+        run: |
+          for i in 1 2 3 4 5; do
+            curl -fsS --max-time 25 "https://atlas-infoade-03.vercel.app/api/push?tick=1" || true
+            echo
+            [ "$i" -lt 5 ] && sleep 60
+          done
