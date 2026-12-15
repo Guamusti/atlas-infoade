@@ -33,7 +33,7 @@
     let model = null;
     try {
       model = { subjects: SUBJECTS.map(s => ({ id: s.id, name: s.name || '', short: s.short || '', q: s.q || null, ects: s.ects || null, custom: !!s.custom })),
-        evaluations: Object.fromEntries(SUBJECTS.map(s => [s.id, OFFICIAL_EVALUATIONS[s.id] || null])), slotDates: typeof OFFICIAL_SLOT_DATES === 'object' ? OFFICIAL_SLOT_DATES : {} };
+        evaluations: Object.fromEntries(SUBJECTS.map(s => [s.id, OFFICIAL_EVALUATIONS[s.id] || null])), slotDates: typeof OFFICIAL_SLOT_DATES === 'object' ? OFFICIAL_SLOT_DATES : {}, classSchedule: typeof CLASS_SCHEDULE === 'object' ? CLASS_SCHEDULE : {} };
     } catch (e) {}
     const body = JSON.stringify({ items: build(), subjects, model }), sig = body + iso(new Date());
     if (sig === last) return;

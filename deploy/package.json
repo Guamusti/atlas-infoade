@@ -1,0 +1,8 @@
+{
+  "name": "atlas-infoade",
+  "private": true,
+  "description": "Atlas INFOADE: funciones de Vercel (sincronización, agenda, MCP y avisos push)",
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

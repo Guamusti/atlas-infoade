@@ -70,7 +70,7 @@ module.exports = async (req, res) => {
       await redis(['SET', KEY, payload]);
       // Atlas' built-in evaluations and subjects, for the MCP server.
       if (body.model && Array.isArray(body.model.subjects)) {
-        const model = JSON.stringify({ updatedAt: new Date().toISOString(), subjects: body.model.subjects.slice(0, 60), evaluations: body.model.evaluations || {}, slotDates: body.model.slotDates || {} });
+        const model = JSON.stringify({ updatedAt: new Date().toISOString(), subjects: body.model.subjects.slice(0, 60), evaluations: body.model.evaluations || {}, slotDates: body.model.slotDates || {}, classSchedule: body.model.classSchedule || {} });
         if (Buffer.byteLength(model) <= 400 * 1024) await redis(['SET', 'atlas:model', model]);
       }
       return res.status(200).json({ ok: true, count: items.length });

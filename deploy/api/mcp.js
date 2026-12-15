@@ -247,3 +247,5 @@ module.exports = async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   return res.status(200).send(JSON.stringify(out));
 };
+// Shared with api/push.js.
+module.exports.makeAtlas = makeAtlas;
